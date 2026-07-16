@@ -1,7 +1,7 @@
 import { Hono } from "hono";
-import { v4 as uuidv4 } from "./uuid";
 import { generateWord, generateFirstWord, AIPlayerConfig } from "./ai";
-import { validateWord, getNextStartKana, Game, Turn } from "./game";
+import { validateWord, getNextStartKana, Turn } from "./game";
+import { getStore } from "./db";
 
 type Bindings = {
   DB: D1Database;
@@ -22,30 +22,20 @@ const PLAYER_B: AIPlayerConfig = {
   examples: ["ごりら", "らっぱ", "ぱんだ", "だるま"],
 };
 
-// ─── In-memory game store ───
-
-const gameStore = new Map<string, Game>();
-
 // ─── Routes ───
 
 /** Create a new game */
 app.post("/api/games", async (c) => {
-  const id = uuidv4();
-  const game: Game = {
-    id,
-    status: "waiting",
-    current_player: "A",
-    created_at: new Date().toISOString(),
-    turns: [],
-  };
-  gameStore.set(id, game);
+  const store = getStore(c.env?.DB);
+  const game = await store.createGame();
   return c.json(game, 201);
 });
 
 /** Get game state */
-app.get("/api/games/:id", (c) => {
+app.get("/api/games/:id", async (c) => {
   const id = c.req.param("id");
-  const game = gameStore.get(id);
+  const store = getStore(c.env?.DB);
+  const game = await store.getGame(id);
   if (!game) return c.json({ error: "Game not found" }, 404);
   return c.json(game);
 });
@@ -53,7 +43,8 @@ app.get("/api/games/:id", (c) => {
 /** Trigger next AI turn */
 app.post("/api/games/:id/next", async (c) => {
   const id = c.req.param("id");
-  const game = gameStore.get(id);
+  const store = getStore(c.env?.DB);
+  const game = await store.getGame(id);
   if (!game) return c.json({ error: "Game not found" }, 404);
 
   try {
@@ -67,59 +58,63 @@ app.post("/api/games/:id/next", async (c) => {
     let isFirstTurn = false;
 
     if (game.turns.length === 0) {
-      // First turn: generate the first word
       isFirstTurn = true;
       word = await generateFirstWord(c.env.AI_TOKEN);
     } else {
-      // Subsequent turn: get last kana from previous word
       const lastTurn = game.turns[game.turns.length - 1];
       startKana = getNextStartKana(lastTurn.word);
 
       if (startKana === "ん" || !startKana) {
-        game.status = "finished";
-        gameStore.set(id, game);
+        await store.updateGameStatus(id, "finished");
+        const updated = await store.getGame(id);
         return c.json({
-          game,
+          game: updated,
           error:
             "前の単語が「ん」で終わっているため、しりとりを続けられません",
         });
       }
 
-      // Pick the AI player and generate
       const playerConfig =
         game.current_player === "A" ? PLAYER_A : PLAYER_B;
-      word = await generateWord(c.env.AI_TOKEN, startKana, usedWords, playerConfig);
+      word = await generateWord(
+        c.env.AI_TOKEN,
+        startKana,
+        usedWords,
+        playerConfig,
+      );
     }
 
-    // Build the turn record
-    const turn: Turn = {
-      id: game.turns.length + 1,
-      game_id: id,
-      player: game.current_player,
-      word: word,
-      turn_number: game.turns.length + 1,
-      created_at: new Date().toISOString(),
-    };
-    // Validate (skip for first turn since there's no requirement)
+    // Validate (skip for first turn)
     if (!isFirstTurn) {
       const validation = validateWord(word, startKana, usedSet);
       if (!validation.valid) {
-        // AI produced invalid word — record it but don't finish the game
-        turn.word = `${word} (無効: ${validation.reason})`;
-        game.turns.push(turn);
-        // Switch player so the other AI gets a chance
-        game.current_player = game.current_player === "A" ? "B" : "A";
-        gameStore.set(id, game);
-        return c.json({ game, turn, warning: validation.reason });
+        // Record invalid turn but don't stop the game
+        await store.addTurn(
+          id,
+          game.current_player,
+          `${word} (無効: ${validation.reason})`,
+        );
+        const nextPlayer = game.current_player === "A" ? "B" : "A";
+        await store.updateCurrentPlayer(id, nextPlayer);
+        const updated = await store.getGame(id);
+        return c.json({ game: updated, warning: validation.reason });
       }
     }
 
-    game.turns.push(turn);
-    game.current_player = game.current_player === "A" ? "B" : "A";
-    game.status = "playing";
-    gameStore.set(id, game);
+    // Record the valid turn
+    const turn = await store.addTurn(id, game.current_player, word);
 
-    return c.json({ game, turn });
+    // Switch player
+    const nextPlayer = game.current_player === "A" ? "B" : "A";
+    await store.updateCurrentPlayer(id, nextPlayer);
+
+    // Ensure status is "playing"
+    if (game.status === "waiting") {
+      await store.updateGameStatus(id, "playing");
+    }
+
+    const updated = await store.getGame(id);
+    return c.json({ game: updated, turn });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return c.json({ error: message }, 500);
@@ -127,16 +122,15 @@ app.post("/api/games/:id/next", async (c) => {
 });
 
 /** Reset a game */
-app.post("/api/games/:id/reset", (c) => {
+app.post("/api/games/:id/reset", async (c) => {
   const id = c.req.param("id");
-  const game = gameStore.get(id);
+  const store = getStore(c.env?.DB);
+  const game = await store.getGame(id);
   if (!game) return c.json({ error: "Game not found" }, 404);
 
-  game.turns = [];
-  game.status = "waiting";
-  game.current_player = "A";
-  gameStore.set(id, game);
-  return c.json(game);
+  await store.resetGame(id);
+  const updated = await store.getGame(id);
+  return c.json(updated);
 });
 
 /** Health check */
