@@ -1,13 +1,5 @@
-import { describe, it, expect, beforeAll } from "vitest";
-import { initAI } from "./ai";
+import { describe, it, expect } from "vitest";
 import app from "./index";
-
-// Set AI token for tests (reads from .dev.vars or env)
-beforeAll(() => {
-  if (typeof process !== "undefined" && process.env?.AI_TOKEN) {
-    initAI(process.env.AI_TOKEN);
-  }
-});
 
 describe("Health check", () => {
   it("returns ok", async () => {

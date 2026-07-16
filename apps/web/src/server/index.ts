@@ -1,11 +1,6 @@
 import { Hono } from "hono";
 import { v4 as uuidv4 } from "./uuid";
-import {
-  generateWord,
-  generateFirstWord,
-  initAI,
-  AIPlayerConfig,
-} from "./ai";
+import { generateWord, generateFirstWord, AIPlayerConfig } from "./ai";
 import { validateWord, getNextStartKana, Game, Turn } from "./game";
 
 type Bindings = {
@@ -14,13 +9,6 @@ type Bindings = {
 };
 
 const app = new Hono<{ Bindings: Bindings }>();
-
-// ─── Initialize AI module (for local dev outside Wrangler) ───
-// In Wrangler dev, .dev.vars values are available as env bindings.
-// For standalone testing, read from process.env.
-if (typeof process !== "undefined" && process.env?.AI_TOKEN) {
-  initAI(process.env.AI_TOKEN);
-}
 
 // ─── Player configurations ───
 
@@ -81,7 +69,7 @@ app.post("/api/games/:id/next", async (c) => {
     if (game.turns.length === 0) {
       // First turn: generate the first word
       isFirstTurn = true;
-      word = await generateFirstWord();
+      word = await generateFirstWord(c.env.AI_TOKEN);
     } else {
       // Subsequent turn: get last kana from previous word
       const lastTurn = game.turns[game.turns.length - 1];
@@ -100,7 +88,7 @@ app.post("/api/games/:id/next", async (c) => {
       // Pick the AI player and generate
       const playerConfig =
         game.current_player === "A" ? PLAYER_A : PLAYER_B;
-      word = await generateWord(startKana, usedWords, playerConfig);
+      word = await generateWord(c.env.AI_TOKEN, startKana, usedWords, playerConfig);
     }
 
     // Build the turn record
