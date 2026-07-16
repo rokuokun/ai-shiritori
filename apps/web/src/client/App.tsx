@@ -24,6 +24,19 @@ function getPlayerInfo(player: "A" | "B") {
   return player === "A" ? PLAYER_A : PLAYER_B;
 }
 
+/** Response from POST /api/games/:id/next */
+interface NextTurnResponse {
+  game: Game;
+  turn?: Turn;
+  warning?: string;
+  error?: string;
+}
+
+/** Response from POST /api/games/:id/reset */
+interface ResetGameResponse {
+  game: Game;
+}
+
 export default function App() {
   const [game, setGame] = useState<Game | null>(null);
   const [autoPlay, setAutoPlay] = useState(false);
@@ -47,7 +60,7 @@ export default function App() {
     try {
       const res = await fetch("/api/games", { method: "POST" });
       if (!res.ok) throw new Error("Failed to create game");
-      const data = await res.json();
+      const data: Game = await res.json();
       setGame(data);
       setAutoPlay(true); // Start auto-play immediately
     } catch (err) {
@@ -62,11 +75,12 @@ export default function App() {
       const res = await fetch(`/api/games/${gameId}/next`, {
         method: "POST",
       });
+      const data: NextTurnResponse = await res.json();
+
       if (!res.ok) {
-        const data = await res.json();
         throw new Error(data.error || "Failed to get next turn");
       }
-      const data = await res.json();
+
       setGame(data.game);
 
       // Show non-fatal warnings
@@ -123,7 +137,7 @@ export default function App() {
         method: "POST",
       });
       if (!res.ok) throw new Error("Failed to reset game");
-      const data = await res.json();
+      const data: Game = await res.json();
       setGame(data);
       setAutoPlay(true);
     } catch (err) {
