@@ -87,7 +87,7 @@ export async function generateWord(
   startKana: string,
   usedWords: string[],
   playerConfig: AIPlayerConfig = PLAYER_A,
-  maxRetries = 3,
+  maxRetries = 5,
 ): Promise<string> {
   const prompt = buildPrompt(startKana, usedWords, playerConfig);
 
@@ -97,7 +97,8 @@ export async function generateWord(
     if (word && word.length >= 2) return word;
   }
 
-  const raw = await complete(token, prompt, 6, 1.0);
+  // Last attempt with higher temperature
+  const raw = await complete(token, prompt, 8, 1.0);
   return extractWord(raw, startKana);
 }
 

@@ -69,6 +69,13 @@ export default function App() {
       const data = await res.json();
       setGame(data.game);
 
+      // Show non-fatal warnings
+      if (data.warning) {
+        setError(`⚠️ ${data.warning}`);
+        // Clear warning after a few seconds
+        setTimeout(() => setError(null), 3000);
+      }
+
       if (data.game.status === "finished") {
         setAutoPlay(false);
       }

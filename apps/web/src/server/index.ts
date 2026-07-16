@@ -100,16 +100,17 @@ app.post("/api/games/:id/next", async (c) => {
       turn_number: game.turns.length + 1,
       created_at: new Date().toISOString(),
     };
-
     // Validate (skip for first turn since there's no requirement)
     if (!isFirstTurn) {
       const validation = validateWord(word, startKana, usedSet);
       if (!validation.valid) {
+        // AI produced invalid word — record it but don't finish the game
         turn.word = `${word} (無効: ${validation.reason})`;
         game.turns.push(turn);
-        game.status = "finished";
+        // Switch player so the other AI gets a chance
+        game.current_player = game.current_player === "A" ? "B" : "A";
         gameStore.set(id, game);
-        return c.json({ game, error: validation.reason });
+        return c.json({ game, turn, warning: validation.reason });
       }
     }
 
