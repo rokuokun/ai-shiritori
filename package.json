@@ -1,0 +1,21 @@
+{
+  "name": "ai-shiritori",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter ./apps/web dev",
+    "build": "pnpm --filter ./apps/web build",
+    "deploy": "pnpm --filter ./apps/web deploy",
+    "test": "pnpm -r test",
+    "lint": "pnpm exec oxlint .",
+    "fmt": "pnpm exec oxfmt --check .",
+    "fmt:fix": "pnpm exec oxfmt --write .",
+    "preinstall": "npx only-allow pnpm"
+  },
+  "devDependencies": {
+    "oxlint": "^1.37.0",
+    "oxfmt": "^0.35.0",
+    "typescript": "^5.9.0"
+  },
+  "packageManager": "pnpm@11.13.0+sha512.5e4afb2c9ec7b59faf8e1aa12bbcd2d5b85311afc5dc70b7fa7b0cd1e49f88b0db7b1cfcb6d9a38fe5c53402c6482629d8aa95809b483c6aa6d8b50b6c9747cd6"
+}
